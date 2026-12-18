@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vantage Brand Pulse: Prototype</title>
+<meta name="claude:search" content="Interactive prototype dashboard for a PR agency. Shows daily brand mention volume, automatic spike and drop detection, top conversation topics per brand, and the planned pipeline. Starts with synthetic demo data and can load real CSV files from the pipeline. Similar to a small social listening or media monitoring dashboard.">
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--ink:#16202e;--mute:#5d6b7e;--line:#dde3ec;--accent:#2f6fb5;--bad:#d1383d;--ok:#1f8a5b;--warn:#fff4d6;--warnb:#e0b84a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1520;--card:#182131;--ink:#e8eef7;--mute:#9aa8bc;--line:#2a3548;--accent:#6aa7e8;--bad:#ff6b70;--ok:#4cc790;--warn:#3a3217;--warnb:#8a7226;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1520;--card:#182131;--ink:#e8eef7;--mute:#9aa8bc;--line:#2a3548;--accent:#6aa7e8;--bad:#ff6b70;--ok:#4cc790;--warn:#3a3217;--warnb:#8a7226;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:940px;margin:0 auto;padding:18px 16px 40px}
+h1{font-size:22px;margin:0 0 2px}h2{font-size:15px;margin:0 0 10px}
+.sub{color:var(--mute);margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.badge{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;background:var(--warn);border:1px solid var(--warnb)}
+.badge.real{background:transparent;border-color:var(--ok);color:var(--ok)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+button,.file{font:inherit;font-size:14px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.file input{display:none}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi b{display:block;font-size:24px}.kpi span{color:var(--mute);font-size:13px}
+.up{color:var(--bad)}.dn{color:var(--ok)}
+.scroll{overflow-x:auto}
+svg{width:100%;height:auto;display:block}
+.gl{stroke:var(--line)}.ax{fill:var(--mute);font-size:10px}
+.ln{fill:none;stroke:var(--accent);stroke-width:2}.bl{fill:none;stroke:var(--mute);stroke-width:1;stroke-dasharray:4 3}
+.an{fill:var(--bad)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:600;font-size:12px}
+.tag{font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;border:1px solid var(--bad);color:var(--bad)}
+.tag.drop{border-color:var(--ok);color:var(--ok)}
+.topic{display:grid;grid-template-columns:24px 1fr 60px;gap:8px;align-items:center;margin:8px 0}
+.topic i{font-style:normal;color:var(--mute)}
+.meter{height:6px;border-radius:3px;background:var(--line);margin-top:4px}.meter u{display:block;height:100%;border-radius:3px;background:var(--accent)}
+.flow{display:flex;flex-wrap:wrap;gap:8px}
+.step{flex:1 1 130px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px}
+.step b{display:block}.step em{font-style:normal;font-size:12px;color:var(--ok)}.step em.todo{color:var(--mute)}
+.note{color:var(--mute);font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<h1>Vantage Brand Pulse <span style="font-weight:400;color:var(--mute)">prototype v0.1</span></h1>
+<p class="sub">Early draft to validate the approach with mentors before full implementation.</p>
+
+<div class="card">
+  <div class="bar">
+    <span id="badge" class="badge">Demo data (synthetic)</span>
+    <label class="file">Load pipeline CSVs<input id="files" type="file" accept=".csv" multiple></label>
+    <button id="reset">Reset to demo</button>
+  </div>
+  <div id="msg" class="note">Load <code>reports/volume_daily.csv</code> (Week 3) and optionally <code>outputs/topics_&lt;brand&gt;.csv</code> (Week 1). Files stay in your browser.</div>
+  <div id="tabs" class="bar" style="margin:12px 0 0"></div>
+</div>
+
+<div id="kpis" class="kpis" style="margin-bottom:14px"></div>
+
+<div class="card"><h2>Daily mentions and anomalies</h2><div id="chart"></div>
+<div class="note">Red dots are days far from the 28-day median (modified z-score above 3.5). Dashed line is the baseline.</div></div>
+
+<div class="card"><h2>Flagged days</h2><div class="scroll" id="anoms"></div></div>
+
+<div class="card"><h2>Top 5 topics <span id="tsrc" class="note"></span></h2><div id="topics"></div></div>
+
+<div class="card"><h2>Pipeline plan</h2>
+<div class="flow">
+<div class="step"><b>1 Collect</b>HN API + news RSS<br><em>built (Week 1)</em></div>
+<div class="step"><b>2 Topic model</b>BERTopic per brand<br><em>built (Week 1)</em></div>
+<div class="step"><b>3 Anomalies</b>Rolling median + MAD<br><em>built (Week 3)</em></div>
+<div class="step"><b>4 Weekly report</b>Template + charts<br><em>built (Week 3)</em></div>
+<div class="step"><b>5 Schedule</b>Every Monday<br><em>built (Week 3)</em></div>
+<div class="step"><b>6 Dashboard</b>This prototype<br><em class="todo">draft</em></div>
+</div></div>
+
+<div class="card"><h2>Questions for mentors</h2>
+<ol style="margin:0;padding-left:20px">
+<li>Is mention volume plus topics the right view for the client, or do they need sentiment first?</li>
+<li>Which brands, sources and metric define success in the brief?</li>
+<li>Is a tech-skewed source acceptable, or should news and social sources be added?</li>
+<li>Should flagged days come with an automatic explanation, or is manual review fine?</li>
+</ol></div>
+<p class="note">Demo numbers and example topics are invented to show the layout. They are not real mentions.</p>
+</main>
+<script>
+const $=s=>document.querySelector(s),DAY=864e5,ds=d=>d.toISOString().slice(0,10);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function demoVol(){const r=rng(7),g=()=>{let u=0;for(let i=0;i<6;i++)u+=r();return(u-3)*1.414};
+  const end=new Date();end.setUTCHours(0,0,0,0);end.setTime(end-DAY);const out={};
+  ["Tesla","Spotify"].forEach((b,k)=>{const rows=[];
+    for(let i=89;i>=0;i--){const d=new Date(end-i*DAY),base=(d.getUTCDay()%6===0?22:40)+k*8;
+      let y=Math.max(0,Math.round(base+Math.sqrt(base)*g()));if(i===3)y*=3;if(i===29)y=Math.round(y*2.5);rows.push({d,y})}
+    out[b]=rows});return out}
+const DEMO_TOP={Tesla:[["autopilot, fsd, safety",42],["battery, range, charging",35],["stock, earnings, deliveries",30],["robotaxi, cybertruck, launch",22],["musk, leadership, ceo",18]],
+  Spotify:[["royalties, artists, payouts",38],["podcasts, video, creators",31],["pricing, premium, subscription",27],["ai, playlists, recommendations",21],["layoffs, earnings, growth",14]]};
+const S={vol:demoVol(),top:null,brand:null,real:false};
+const med=a=>{const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
+function detect(rows){return rows.map((r,i)=>{const p=rows.slice(Math.max(0,i-28),i).map(x=>x.y);
+  if(p.length<14)return{...r,base:NaN,z:NaN,t:""};
+  const m=med(p),mad=med(p.map(x=>Math.abs(x-m))),z=0.6745*(r.y-m)/Math.max(mad,1);
+  return{...r,base:m,z,t:z>3.5&&r.y>=5?"spike":z<-3.5&&m>=10?"drop":""}})}
+function csv(t){const rows=[];let r=[],c="",q=false;
+  for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}
+    else if(ch=='"')q=true;else if(ch==","){r.push(c);c=""}
+    else if(ch=="\n"||ch=="\r"){if(ch=="\r"&&t[i+1]=="\n")i++;r.push(c);rows.push(r);r=[];c=""}else c+=ch}
+  if(c||r.length){r.push(c);rows.push(r)}
+  const h=(rows.shift()||[]).map(x=>x.trim());
+  return rows.filter(x=>x.length>1).map(x=>Object.fromEntries(h.map((k,i)=>[k,x[i]])))}
+async function load(files){const msg=[];
+  for(const f of files){let rows;try{rows=csv(await f.text())}catch(e){rows=[]}
+    if(rows[0]&&"mentions" in rows[0]){const by={};
+      rows.forEach(r=>{const d=new Date(r.date.slice(0,10)+"T00:00:00Z");if(!isNaN(d))(by[r.brand]??=[]).push({d,y:+r.mentions})});
+      Object.values(by).forEach(a=>a.sort((x,y)=>x.d-y.d));
+      if(Object.keys(by).length){S.vol=by;S.real=true;S.brand=null;msg.push(esc(f.name)+": volume loaded")}}
+    else if(rows[0]&&"top_words" in rows[0]){S.top=S.top&&S.real?S.top:{};
+      rows.forEach(r=>(S.top[r.brand]??=[]).push([r.top_words,+r.doc_count||0]));msg.push(esc(f.name)+": topics loaded")}
+    else msg.push(esc(f.name)+": not recognised (needs date, brand, mentions or top_words columns)")}
+  $("#msg").innerHTML=msg.join(" · ");draw()}
+function chart(a){const W=720,H=260,L=36,B=24,T=10,R=8,n=a.length;
+  const mx=Math.max(1,...a.map(r=>Math.max(r.y,r.base||0)))*1.1,X=i=>L+i*(W-L-R)/Math.max(n-1,1),Y=v=>T+(H-T-B)*(1-v/mx);
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily mentions with flagged anomalies">`;
+  for(let k=0;k<=3;k++){const v=mx*k/3;s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" class="gl"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" class="ax">${Math.round(v)}</text>`}
+  [0,.33,.66,1].forEach(f=>{const i=Math.round(f*(n-1));s+=`<text x="${X(i)}" y="${H-6}" text-anchor="${f?f<1?"middle":"end":"start"}" class="ax">${ds(a[i].d).slice(5)}</text>`});
+  s+=`<polyline points="${a.map((r,i)=>X(i)+","+Y(r.y)).join(" ")}" class="ln"/>`;
+  s+=`<polyline points="${a.map((r,i)=>isNaN(r.base)?"":X(i)+","+Y(r.base)).filter(Boolean).join(" ")}" class="bl"/>`;
+  a.forEach((r,i)=>{if(r.t)s+=`<circle cx="${X(i)}" cy="${Y(r.y)}" r="5" class="an"><title>${ds(r.d)}: ${r.y} mentions (${r.t})</title></circle>`});
+  return s+"</svg>"}
+function draw(){const brands=Object.keys(S.vol);if(!brands.includes(S.brand))S.brand=brands[0];
+  $("#badge").textContent=S.real?"Your data":"Demo data (synthetic)";$("#badge").className="badge"+(S.real?" real":"");
+  $("#tabs").innerHTML=brands.map(b=>`<button data-b="${esc(b)}" class="${b===S.brand?"on":""}">${esc(b)}</button>`).join("");
+  const a=detect(S.vol[S.brand]).slice(-90),cur=a.slice(-7),prev=a.slice(-14,-7),sum=x=>x.reduce((t,r)=>t+r.y,0);
+  const c=sum(cur),p=sum(prev),ch=p?(c-p)/p*100:null,na=cur.filter(r=>r.t).length;
+  $("#kpis").innerHTML=`<div class="card kpi"><b>${c}</b><span>mentions, last 7 days</span></div>
+   <div class="card kpi"><b class="${ch>0?"up":"dn"}">${ch==null?"n/a":(ch>0?"+":"")+ch.toFixed(0)+"%"}</b><span>vs previous 7 days</span></div>
+   <div class="card kpi"><b>${na}</b><span>flagged days this week</span></div>`;
+  $("#chart").innerHTML=chart(a);
+  const fl=a.filter(r=>r.t).reverse().slice(0,8);
+  $("#anoms").innerHTML=fl.length?`<table><tr><th>Date</th><th>Type</th><th>Mentions</th><th>Normal level</th><th>Score</th></tr>${fl.map(r=>`<tr><td>${ds(r.d)}</td><td><span class="tag ${r.t}">${r.t}</span></td><td>${r.y}</td><td>${r.base.toFixed(1)}</td><td>${r.z.toFixed(1)}</td></tr>`).join("")}</table>`:`<span class="note">No flagged days in this period.</span>`;
+  const real=S.real&&S.top,src=real?S.top:Object.fromEntries(Object.entries(DEMO_TOP)),list=(src[S.brand]||[]).slice().sort((x,y)=>y[1]-x[1]).slice(0,5),mx=Math.max(1,...list.map(x=>x[1]));
+  $("#tsrc").textContent=real?"(from your topic CSV)":"(illustrative examples, load topics_<brand>.csv to replace)";
+  $("#topics").innerHTML=list.length?list.map((t,i)=>`<div class="topic"><i>${i+1}</i><div>${esc(t[0])}<div class="meter"><u style="width:${t[1]/mx*100}%"></u></div></div><span class="note">${t[1]} docs</span></div>`).join(""):`<span class="note">No topics for this brand in the loaded file.</span>`}
+$("#tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b){S.brand=b.dataset.b;draw()}});
+$("#files").addEventListener("change",e=>load(e.target.files));
+$("#reset").addEventListener("click",()=>{S.vol=demoVol();S.top=null;S.real=false;S.brand=null;$("#msg").textContent="Back to demo data.";draw()});
+draw();
+</script>
+</body>
+</html>
